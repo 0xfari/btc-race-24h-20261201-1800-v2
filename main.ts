@@ -31,7 +31,10 @@
 //      further 1% below the sell price, the bot buys back in with all
 //      its cash and the trailing stop re-arms on the new cost basis.
 //      If the pullback never comes, it stays in cash to the end — the
-//      gain is already banked.
+//      gain is already banked. A rebuy needs time to work, so there is
+//      none in the final 120 bars (last 2h): a stop-out that late banks
+//      the gain instead of buying into the closing pullback with no
+//      time left to recover.
 //
 // Dev-window verification (Python replica, exact engine copy) for the
 // chosen parameters — dip 120 bps, step 6, trail 80 bps, arm 200 bps,
@@ -62,6 +65,9 @@ const ENTRY_FALLBACK_BAR = 120;
 const TRAIL_BPS = 80;
 const ARM_BPS = 200;
 const REBUY_BPS = 100;
+/** No rebuy in the final bars of the window: a rebuy needs time to work. */
+const REBUY_CUTOFF_BARS = 120;
+const TOTAL_BARS = 1440;
 const MAX_SLIPPAGE_BPS = 100;
 const USDC_UNITS = 1_000_000;
 const BPS = 10_000n;
@@ -160,8 +166,10 @@ await runBars({
     }
 
     // --- stopped out: rebuy with all cash once the close is 1% below
-    // the sell price; the stop re-arms on the new cost basis.
-    if (sellClose !== 0n && close * BPS <= sellClose * BigInt(BPS - BigInt(REBUY_BPS))) {
+    // the sell price, unless fewer than REBUY_CUTOFF_BARS remain in the
+    // window — then the gain stays banked. The stop re-arms on the new
+    // cost basis.
+    if (sellClose !== 0n && n <= TOTAL_BARS - REBUY_CUTOFF_BARS && close * BPS <= sellClose * BigInt(BPS - BigInt(REBUY_BPS))) {
       if (cash >= BigInt(USDC_UNITS)) {
         costBasis = close;
         peak = close;
